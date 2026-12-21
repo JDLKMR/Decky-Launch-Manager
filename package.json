@@ -1,6 +1,10 @@
 {
   "name": "launch-manager",
   "version": "1.1.2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JDLKMR/Decky-Launch-Manager.git"
+  },
   "description": "Add ROM launch options, assign launch scripts, add game links, or clear launch options for Steam and non-Steam games from one game-page button, with a launch-time profile prompt.",
   "type": "module",
   "scripts": {
