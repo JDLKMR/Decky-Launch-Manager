@@ -64,6 +64,8 @@ export interface GameProfile {
 export interface Settings {
   browserDir: string;
   showGameButton: boolean;
+  /** "Manage Launch Options..." in a game's context menu. */
+  showContextMenu: boolean;
   /** A game newly created by the new-game ROM flow gets SteamGridDB art applied. */
   sgdbArt: boolean;
   /** The person's own SteamGridDB API key (a free account has one). */

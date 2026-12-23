@@ -127,6 +127,7 @@ DEFAULTS = {
     "plImported": False,
     # --- shared ---------------------------------------------------------
     "showGameButton": True,
+    "showContextMenu": True,
     # A game created by the new-game ROM flow gets SteamGridDB art (needs the person's own API key).
     "sgdbArt": False,
     "sgdbKey": "",
@@ -802,6 +803,7 @@ def _load() -> dict:
     if not isinstance(merged["browserDir"], str) or not merged["browserDir"]:
         merged["browserDir"] = DEFAULTS["browserDir"]
     merged["showGameButton"] = bool(merged["showGameButton"])
+    merged["showContextMenu"] = bool(merged["showContextMenu"])
     merged["romCollections"] = bool(merged["romCollections"])
     merged["sgdbArt"] = bool(merged["sgdbArt"])
     merged["sgdbKey"] = str(merged["sgdbKey"] or "").strip()
@@ -907,6 +909,11 @@ class Plugin:
     async def set_show_game_button(self, value: bool) -> dict:
         s = _load()
         s["showGameButton"] = bool(value)
+        return _save(s)
+
+    async def set_show_context_menu(self, value: bool) -> dict:
+        s = _load()
+        s["showContextMenu"] = bool(value)
         return _save(s)
 
     async def set_sgdb_art(self, value: bool) -> dict:

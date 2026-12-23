@@ -107,6 +107,16 @@ interface Slot {
   nav: { Provider: any; value: any } | null;
 }
 
+/** What the game-page button does; the context menu option does the same. */
+export function openForApp(appid: number) {
+  const game = getGameByAppId(appid);
+  if (!game) {
+    toast("Could not read this game's details.");
+    return;
+  }
+  openLaunchMenu(game);
+}
+
 function RomButton({ slot }: { slot: Slot }) {
   const lastRun = useRef(0);
   const ref = useRef<HTMLDivElement>(null);
@@ -134,12 +144,7 @@ function RomButton({ slot }: { slot: Slot }) {
     const now = Date.now();
     if (now - lastRun.current < 700) return;
     lastRun.current = now;
-    const game = getGameByAppId(slot.appid);
-    if (!game) {
-      toast("Could not read this game's details.");
-      return;
-    }
-    openLaunchMenu(game);
+    openForApp(slot.appid);
   };
 
   return (

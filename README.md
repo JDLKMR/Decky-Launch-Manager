@@ -12,7 +12,8 @@ Combines my previous ROM Manager, Script Assigner and Profile Launcher plugins, 
 - Includes 16 pre-configured profiles for several emulated consoles (Most are standard, but the 3DS one uses my own niche configuration)
 - Add a shell script's path to a game's launch options
 - Define one or more directories to search for shell scripts in, including the per-directory option to toggle subdirectories
-- Includes the option to add a shortcut button to game pages (next to the Controller button) with: Choose ROM File, Choose Script File, Launch Prompt Settings, and Clear Launch Options
+- Includes the option to add a context menu option for managing a game's launch options
+- Includes the option to add a shortcut button to game pages (next to the Controller button) that lets you manage the same launch options
 - Scan the library for games with matching ROM profile and shell script paths, and clear them from the dropdown lists if desired
 - Exclude specific shell script-bound games via `.sh` filename keywords/patterns (applies to both the scan and the launch prompt)
 - Change the variable name looked for in scripts

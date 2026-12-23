@@ -12,10 +12,12 @@ import {
   setRomCollections,
   setSgdbArt,
   setSgdbKey,
+  setShowContextMenu,
   setShowGameButton,
 } from "./api";
 import { confirmClear, confirmRemoveLinks, startNewRomFlow, startRomFlow, startScriptFlow } from "./flow";
-import { setGameButtonEnabled, GameButtonHost } from "./GameButton";
+import { patchGameMenu } from "./contextMenu";
+import { setGameButtonEnabled, GameButtonHost, openForApp } from "./GameButton";
 import { GameSettingsModal } from "./GameSettingsModal";
 import { registerLaunchInterceptor } from "./interceptor";
 import {
@@ -35,7 +37,7 @@ import {
 import { describeFileTypes, groupLabels } from "./profiles";
 import { scanLibrary } from "./scan";
 import { basename, getGameByAppId, getInstalledGames, liveName } from "./steam";
-import { subscribe } from "./store";
+import { snapshot, subscribe } from "./store";
 import { toast } from "./toast";
 import type { Game, GameKind, Profile, Settings } from "./types";
 import {
@@ -640,6 +642,13 @@ function Content() {
       <PanelSection title="Settings">
         <PanelSectionRow>
           <ToggleField
+            label="Show context menu option"
+            checked={s.showContextMenu}
+            onChange={async (v: boolean) => setS(await setShowContextMenu(v))}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ToggleField
             label="Add button to game page"
             description="Adds a shortcut next to the Controller button that can configure launch options."
             checked={s.showGameButton}
@@ -724,6 +733,12 @@ export default definePlugin(() => {
     .catch(() => {});
   routerHook.addGlobalComponent(GLOBAL_NAME, GameButtonHost);
   const unregister = registerLaunchInterceptor();
+  let unpatchMenu = () => {};
+  try {
+    unpatchMenu = patchGameMenu(openForApp, () => snapshot()?.showContextMenu !== false);
+  } catch (e) {
+    console.warn("[Launch Manager] context menu patch failed", e);
+  }
 
   return {
     name: "Launch Manager",
@@ -732,6 +747,7 @@ export default definePlugin(() => {
     icon: <FaTerminal />,
     onDismount() {
       unregister();
+      unpatchMenu();
       routerHook.removeGlobalComponent(GLOBAL_NAME);
     },
   };

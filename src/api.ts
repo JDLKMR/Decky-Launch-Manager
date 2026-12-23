@@ -27,6 +27,7 @@ function settingsCall<A extends any[]>(name: string) {
 export const getSettings = settingsCall<[]>("get_settings");
 export const setBrowserDir = settingsCall<[path: string]>("set_browser_dir");
 export const setShowGameButton = settingsCall<[value: boolean]>("set_show_game_button");
+export const setShowContextMenu = settingsCall<[value: boolean]>("set_show_context_menu");
 export const setSgdbArt = settingsCall<[value: boolean]>("set_sgdb_art");
 export const setSgdbKey = settingsCall<[key: string]>("set_sgdb_key");
 /** `sgdbId` 0 = match `name` on SteamGridDB automatically; otherwise use that SteamGridDB game. */
