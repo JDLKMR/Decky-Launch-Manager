@@ -1,5 +1,5 @@
 import { definePlugin, routerHook } from "@decky/api";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FaChevronDown, FaChevronRight, FaEdit, FaEye, FaEyeSlash, FaListOl, FaTerminal, FaTrash } from "react-icons/fa";
 import {
   addDirectory,
@@ -162,6 +162,23 @@ function GameRow({
   );
 }
 
+/** Puts the panel at the top now, and again the moment anything scrolls it while
+ *  it settles. A scroll event arrives before that position is drawn. */
+function holdPanelAtTop(from: Element | null): () => void {
+  const parents: Element[] = [];
+  for (let el = from?.parentElement; el; el = el.parentElement) parents.push(el);
+  const toTop = () => parents.forEach((el) => { if (el.scrollTop > 0) el.scrollTop = 0; });
+  const stop = () => parents.forEach((el) => el.removeEventListener("scroll", toTop));
+  toTop();
+  parents.forEach((el) => el.addEventListener("scroll", toTop));
+  const timers = [50, 150, 350].map((ms) => setTimeout(toTop, ms));
+  timers.push(setTimeout(stop, 400));
+  return () => {
+    timers.forEach(clearTimeout);
+    stop();
+  };
+}
+
 function Content() {
   const [s, setS] = useState<Settings | null>(null);
   // Coming back from a game's settings, the list that row was in starts open.
@@ -274,7 +291,23 @@ function Content() {
     return () => timers.forEach(clearTimeout);
   }, [restoreFocusKey, romOpen, scriptOpen, linkedOpen]);
 
-  if (!s) return <PanelSection>Loading…</PanelSection>;
+  // Open the panel at the top before it's painted. Nothing is focused.
+  const topRef = useRef<HTMLDivElement>(null);
+  const loaded = s !== null;
+  useLayoutEffect(() => {
+    // Not when coming back from a game's settings: that returns you to the row you were on.
+    if (pendingReturnTarget()) return undefined;
+    return holdPanelAtTop(topRef.current);
+  }, [loaded]);
+
+  if (!s) {
+    return (
+      <PanelSection>
+        <div ref={topRef} />
+        Loading…
+      </PanelSection>
+    );
+  }
 
   const nameOf = (a: { appid: number; name: string }) => liveName(a.appid) ?? a.name;
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
@@ -474,6 +507,7 @@ function Content() {
 
   return (
     <>
+      <div ref={topRef} style={{ display: "none" }} />
       <PanelSection title="Games">
         <PanelSectionRow>
           <ButtonItem layout="below" bottomSeparator="none" disabled={scanning} onClick={doScan}>
