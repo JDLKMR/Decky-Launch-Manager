@@ -370,11 +370,13 @@ export async function getLaunchInfo(appid: number): Promise<AppLaunchInfo> {
 const killWindowEnds = new Map<string, number>();
 
 /**
- * Stop a launch that Steam has already begun. There is no clean "cancel", so
- * terminate a few times over the first second to cover the window between the
- * game action starting and the process actually existing.
+ * Stop a launch that Steam has already begun, by cancelling its game action.
+ * TerminateApp follows a few times over the first second as a safety net, in
+ * case the process got going anyway. It is only called straight away if the
+ * cancel isn't available: terminating at the instant of Play appears to hold up
+ * Steam's interface for non-Steam shortcuts.
  */
-export function cancelLaunch(gameId: string) {
+export function cancelLaunch(gameId: string, actionId: number) {
   const kill = () => {
     try {
       w.SteamClient.Apps.TerminateApp(gameId, false);
@@ -384,7 +386,12 @@ export function cancelLaunch(gameId: string) {
   };
   const delays = [200, 600, 1200];
   killWindowEnds.set(gameId, Date.now() + delays[delays.length - 1]);
-  kill();
+  try {
+    w.SteamClient.Apps.CancelGameAction(actionId);
+  } catch (e) {
+    console.warn("[Launch Manager] CancelGameAction failed", e);
+    kill();
+  }
   for (const ms of delays) setTimeout(kill, ms);
 }
 

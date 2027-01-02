@@ -26,6 +26,59 @@ import type { GameKind, ScriptInfo } from "./types";
 const bypass = new Set<string>();
 /** appIds currently being prompted, so a double-fire cannot stack modals. */
 const busy = new Set<string>();
+/** appIds whose launch was held before Steam started it, so there is nothing to tear down. */
+const held = new Set<string>();
+
+/** True if this game's launch should be stopped for the prompt. */
+function wantsPrompt(appid: number): boolean {
+  const s = snapshot();
+  const config = gameProfile(appid);
+  const isRom = !!s?.romGames.some((g) => g.appid === appid);
+  const listed = s?.scriptGames.find((g) => g.appid === appid);
+  const scriptListed = !!listed && !isExcluded(listed.script, s?.exclusions ?? []);
+  return (hasLinks(config) || (scriptListed && !isRom)) && (config?.enabled ?? s?.askByDefault ?? true);
+}
+
+/**
+ * Catch Steam's own launch call for a game that gets the prompt, before any
+ * launch exists. If the Play button doesn't go through RunGame, or it can't be
+ * wrapped, the GameActionStart hook below still cancels the launch as before.
+ */
+function holdRunGame(): () => void {
+  const apps = (window as any).SteamClient?.Apps;
+  const original = apps?.RunGame;
+  if (typeof original !== "function") return () => {};
+  let active = true;
+  const wrapper = (gameId: string, ...rest: any[]) => {
+    try {
+      const appid = active ? resolveAppId(gameId) : undefined;
+      const appId = String(appid);
+      if (typeof appid === "number" && !bypass.has(appId) && !busy.has(appId) && wantsPrompt(appid)) {
+        busy.add(appId);
+        held.add(appId);
+        // 3D Game Cases listens for this to start its animation now.
+        window.dispatchEvent(new CustomEvent("launch-manager:held", { detail: { gameId: String(gameId) } }));
+        void promptOrLaunch(appId, String(gameId)).finally(() => {
+          busy.delete(appId);
+          held.delete(appId);
+        });
+        return;
+      }
+    } catch (e) {
+      console.warn("[Launch Manager] could not hold launch", e);
+    }
+    return original.call(apps, gameId, ...rest);
+  };
+  try {
+    apps.RunGame = wrapper;
+  } catch (e) {
+    console.warn("[Launch Manager] could not wrap RunGame", e);
+  }
+  return () => {
+    active = false;
+    if (apps.RunGame === wrapper) apps.RunGame = original;
+  };
+}
 
 const NO_SCRIPT: ScriptInfo = { path: "", exists: false, hasVariable: false, value: null, envAware: false, excluded: false, profiles: [] };
 
@@ -38,19 +91,21 @@ function notify(body: string) {
 }
 
 export function registerLaunchInterceptor(): () => void {
+  const releaseRunGame = holdRunGame();
   let registration: any;
   try {
     registration = (window as any).SteamClient.Apps.RegisterForGameActionStart(
-      (_actionType: number, rawGameActionId: string, action: string) => {
-        void onGameActionStart(rawGameActionId, action);
+      (actionId: number, rawGameId: string, action: string) => {
+        void onGameActionStart(actionId, rawGameId, action);
       },
     );
   } catch (e) {
     console.error("[Launch Manager] could not hook game launches", e);
-    return () => {};
+    return releaseRunGame;
   }
 
   return () => {
+    releaseRunGame();
     try {
       registration?.unregister?.();
     } catch {
@@ -59,14 +114,14 @@ export function registerLaunchInterceptor(): () => void {
   };
 }
 
-async function onGameActionStart(rawGameActionId: string, action: string) {
+async function onGameActionStart(actionId: number, rawGameId: string, action: string) {
   if (action !== "LaunchApp") return;
 
   // The value Steam hands this callback is a GameID, not an AppID (see
   // resolveAppId). Everything from here on keys off the real AppID.
-  const appid = resolveAppId(rawGameActionId);
+  const appid = resolveAppId(rawGameId);
   if (typeof appid !== "number") {
-    console.warn("[Launch Manager] couldn't resolve an AppID for game action", rawGameActionId);
+    console.warn("[Launch Manager] couldn't resolve an AppID for game action", rawGameId);
     return;
   }
   const appId = String(appid);
@@ -95,7 +150,7 @@ async function onGameActionStart(rawGameActionId: string, action: string) {
     // immediately, then take our time.
     busy.add(appId);
     const gameId = getGameId(appid);
-    cancelLaunch(gameId);
+    cancelLaunch(gameId, actionId);
     try {
       await promptOrLaunch(appId, gameId);
     } finally {
@@ -138,7 +193,7 @@ async function onGameActionStart(rawGameActionId: string, action: string) {
 
     // Stop the launch before anything else: the saves below are backend round
     // trips the script shouldn't get to run through.
-    cancelLaunch(info.gameId);
+    cancelLaunch(info.gameId, actionId);
 
     // The launch is already stopped, so a failed save mustn't abandon it:
     // carry on and prompt anyway.
@@ -304,7 +359,9 @@ function relaunch(appId: string, gameId: string) {
   // if cancelLaunch still has kill attempts scheduled (a relaunch with no
   // prompt in between, like a script with no profile table), wait for them
   // too, or one would terminate the game we're about to start.
-  const delay = Math.max(400, msUntilKillsDone(gameId) + 150);
+  // A held launch never started, so it only needs long enough for a launch
+  // option change to register.
+  const delay = held.delete(appId) ? 100 : Math.max(400, msUntilKillsDone(gameId) + 150);
   setTimeout(() => {
     runGame(gameId);
     // Safety net: if the launch never reaches us, clear the bypass.
